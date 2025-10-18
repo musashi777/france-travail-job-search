@@ -1,0 +1,18 @@
+# Fichiers de logs
+*.log
+server.log
+
+# Données locales
+searches.json
+
+# Cache et artefacts Python
+__pycache__/
+*.pyc
+
+# Fichiers d'environnement
+.env
+.venv/
+
+# Fichiers IDE
+.vscode/
+.idea/

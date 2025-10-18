@@ -1,0 +1,62 @@
+ Qu'est-ce que l'écosystème des API France Travail et comment est-il structuré ?
+L'écosystème des API France Travail est une architecture volontairement distribuée conçue pour faciliter l'intégration de services d'emploi. Il est réparti sur trois portails gouvernementaux distincts :
+
+api.gouv.fr : Sert de catalogue de haut niveau pour les API du service public, offrant des descriptions fonctionnelles.
+data.gouv.fr : Agit comme le portail central des données et services de données ouvertes, fournissant des métadonnées essentielles telles que les limites d'appels et les conditions d'accès.
+francetravail.io : Est le portail développeur principal où les demandes d'habilitation sont soumises et où réside la documentation technique approfondie.
+Cette fragmentation vise à distinguer la publication d'informations pour la transparence (.gouv.fr) de la mise à disposition de ressources techniques pour l'implémentation (.io), obligeant les développeurs à une phase initiale de synthèse de l'information.
+
+2. Comment s'authentifier auprès des API France Travail ?
+L'accès à la quasi-totalité des API France Travail est sécurisé par le protocole OAuth 2.0, utilisant le flux "Client Credentials". Ce processus se déroule en deux étapes :
+
+Habilitation Administrative : Le développeur doit soumettre une "demande d'habilitation" via le portail francetravail.io pour que son application et son cas d'usage soient approuvés.
+Obtention des Identifiants Techniques : Après approbation, l'application reçoit un Client ID et un Client Secret confidentiels.
+Pour obtenir un jeton d'accès (access_token), une requête POST est envoyée à https://entreprise.francetravail.fr/connexion/oauth2/access_token?realm=/partenaire. Le corps de la requête doit inclure grant_type=client_credentials, client_id, client_secret et le paramètre scope. Le scope est crucial ; il lie la demande de jeton à une API spécifique et à l'application du développeur (ex: application_{votre_client_id} api_offresdemploiv2 o2dsoffre), permettant un contrôle granulaire des accès. Le access_token obtenu est de type Bearer et doit être inclus dans l'en-tête Authorization des appels API suivants.
+
+3. Quelles sont les principales API disponibles et leurs fonctionnalités ?
+L'écosystème France Travail propose plusieurs API clés pour la recherche d'emploi et la formation :
+
+API Offres d'emploi v2 : Permet de rechercher et consulter des offres d'emploi multicritères (mots-clés, code ROME, localisation), ainsi que de récupérer des référentiels pour les critères de recherche. Elle intègre des offres directes et celles agrégées de partenaires.
+API ROME 4.0 - Compétences v1 : Facilite la navigation dans le référentiel des compétences, savoirs et savoir-être, organisé hiérarchiquement. Elle vise à un "langage compétences" partagé pour le rapprochement sémantique des offres et des profils.
+API La Bonne Boite v2 : Identifie les entreprises à fort potentiel d'embauche pour des candidatures spontanées, basée sur un modèle prédictif analysant les tendances de recrutement.
+Écosystème Formation (Open formation v1) : Bien qu'il n'y ait pas d'API unique, il est composé de trois piliers :
+API Qualiopi & habilitations France compétences - Carif-Oref : Pour le catalogue des formations et la vérification des certifications d'organismes.
+API Anotéa : Pour récupérer les notes et avis sur les formations.
+API Sortants de formation et accès à l'emploi v1 : Fournit des statistiques sur les débouchés professionnels post-formation.
+API Informations sur un territoire v1 : Offre des données socio-économiques et un indicateur de dynamisme territorial basé sur l'IA, mis à jour trimestriellement.
+API Mes évènements France Travail v1 : Centralise les informations sur les événements liés à l'emploi (forums, job datings, ateliers).
+4. Comment gérer les limites de taux (Rate Limiting) et les erreurs ?
+Chaque API a ses propres limites de taux pour assurer la stabilité de la plateforme. Par exemple, l'API Offres d'emploi v2 autorise 10 appels par seconde, tandis que l'API ROME 4.0 est limitée à 1 appel par seconde. Dépasser ces limites entraîne une réponse HTTP 429 Too Many Requests. Il est impératif d'implémenter une stratégie de gestion des erreurs, telle qu'un mécanisme de backoff exponentiel, pour gérer ces situations. Une bonne gestion des autres codes d'erreur HTTP (400, 401, 403, 404, 500) est également essentielle pour construire une application robuste. Les erreurs de validation des paramètres sont retournées au format CustomValidationError, incluant le param et un message explicatif (ex: "distance parameter cannot be above 200km").
+
+5. Comment l'API La Bonne Boite v2 aide-t-elle à la recherche d'emploi proactive ?
+L'API La Bonne Boite v2 se distingue en permettant aux candidats d'adopter une approche proactive de la recherche d'emploi. Au lieu de simplement postuler à des offres existantes, elle utilise un modèle prédictif basé sur l'analyse de millions de recrutements pour identifier les entreprises ayant le plus fort potentiel d'embauche pour un métier et une zone géographique donnés. Les développeurs peuvent intégrer cette fonctionnalité pour suggérer aux utilisateurs des entreprises à contacter spontanément, transformant ainsi une application de recherche d'emploi réactive en une plateforme de prospection active. L'unique endpoint /v2/search retourne une liste d'entreprises classées par potentiel d'embauche, avec des paramètres de requête notables comme codeROME, codeNAF, latitude, longitude, et rayon.
+
+6. Comment utiliser l'API ROME 4.0 - Compétences v1 pour le matching sémantique ?
+L'API ROME 4.0 - Compétences v1 est conçue pour faciliter le rapprochement sémantique entre les offres d'emploi et les profils de candidats. Plutôt qu'une simple recherche textuelle, elle permet de naviguer dans une arborescence sémantique des compétences : Domaines > Enjeux > Objectifs > Macro-compétences > Compétences détaillées. Les développeurs peuvent extraire les compétences requises d'une offre d'emploi (via l'API Offres d'emploi), puis interroger l'API ROME pour identifier des compétences connexes (macro-compétences parentes ou "sœurs"). Ces compétences peuvent ensuite être utilisées pour lancer de nouvelles recherches d'offres, offrant aux candidats des opportunités qu'ils n'auraient pas trouvées avec des mots-clés simples et améliorant la fluidité du marché du travail.
+
+7. Quel est le modèle de données pour une entreprise retournée par l'API La Bonne Boite ?
+Lors d'une recherche via l'API La Bonne Boite, les entreprises sont retournées sous forme d'objets OfficeScoreResponseItem ou SearchResponseItem. Ces objets incluent des informations détaillées :
+
+id, siret : Identifiants de l'entreprise.
+company_name, office_name : Nom de l'entreprise et nom spécifique de l'emplacement (agence, boutique).
+headcount_min, headcount_max : Fourchette du nombre d'employés.
+naf, naf_label : Code NAF et sa description, indiquant le secteur d'activité.
+location : Coordonnées géographiques (latitude, longitude) de l'entreprise.
+city, citycode, postcode, department, department_number, region : Informations géographiques détaillées (nom de la ville, code INSEE, code postal, département, numéro de département, région).
+hiring_potential : Un score de potentiel d'embauche (entre 0 et 100), calculé par ADS.
+is_high_potential : Un booléen indiquant si l'entreprise est considérée comme ayant un fort potentiel d'embauche.
+rome : Le code ROME lié à la recherche.
+Ces données permettent une analyse riche et ciblée des entreprises.
+
+8. Comment les différentes API peuvent-elles être combinées pour créer une expérience utilisateur enrichie ?
+La véritable force de l'écosystème France Travail réside dans l'orchestration de ses API pour offrir une expérience utilisateur augmentée. Un flux de données intégré pourrait fonctionner comme suit :
+
+Recherche Initiale : Un utilisateur saisit un métier (ex: "commercial B2B").
+Traduction ROME : L'application utilise l'API ROME 4.0 pour traduire le métier en codes ROME pertinents et identifier les compétences associées.
+Appels Parallèles :
+L'API Offres d'emploi recherche des offres basées sur le code ROME et la localisation.
+L'API La Bonne Boite identifie les entreprises à fort potentiel de recrutement pour des candidatures spontanées.
+L'API Événements recherche des événements (job datings, salons) liés au code ROME dans la région.
+Enrichissement Contextuel : Pour chaque offre, l'API Informations sur un territoire est appelée pour afficher un "tableau de bord du territoire" avec des données socio-économiques et un score de dynamisme.
+Exploration de la Formation : Si l'utilisateur clique sur une formation, l'application combine trois API : Carif-Oref (certification Qualiopi), Anotéa (avis des stagiaires), et Sortants de formation (statistiques de retour à l'emploi).
+Cette intégration transforme une simple recherche en un tableau de bord complet, fournissant des offres, des contacts, des événements, des données contextuelles et des informations fiables sur la formation, guidant ainsi l'utilisateur de manière proactive.

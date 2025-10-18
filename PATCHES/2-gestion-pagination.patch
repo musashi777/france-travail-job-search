@@ -1,0 +1,58 @@
+--- a/client.py
++++ b/client.py
+@@ -1,12 +1,12 @@
+ import requests
+ from auth import get_valid_token
+ 
+ API_BASE_URL = "https://api.francetravail.io/partenaire/offresdemploi/v2"
+ 
+ class FranceTravailClient:
+-    def search_jobs(self, query: str):
++    def search_jobs(self, query: str, range: str = "0-14"):
+         token = get_valid_token()
+         headers = {"Authorization": f"Bearer {token}"}
+-        params = {"motsCles": query}
++        params = {"motsCles": query, "range": range}
+         response = requests.get(
+             f"{API_BASE_URL}/offres/search", headers=headers, params=params
+         )
+--- a/server.py
++++ b/server.py
+@@ -1,14 +1,27 @@
+ from fastmcp import FastMCP
+ from client import FranceTravailClient
+ 
+ mcp = FastMCP()
+ client = FranceTravailClient()
+ 
+ @mcp.tool()
+-def search_offres(query: str, location: str = None, contract_type: str = None):
+-    """Recherche des offres d'emploi sur France Travail.
++def search_offres(
++    query: str,
++    location: str = None,
++    contract_type: str = None,
++    page: int = 1,
++    per_page: int = 15
++):
++    """
++    Recherche des offres d'emploi sur France Travail.
+ 
+     Args:
+         query (str): Le mot-clé pour la recherche (ex: "développeur Python").
+         location (str, optional): La ville ou le code postal. Defaults to None.
+         contract_type (str, optional): Le type de contrat (CDI, CDD, ...). Defaults to None.
++        page (int, optional): Le numéro de la page de résultats à retourner. Defaults to 1.
++        per_page (int, optional): Le nombre de résultats par page (max 150). Defaults to 15.
++    """
+-    # La logique de conversion de location et contract_type sera ajoutée ici
+-    return client.search_jobs(query=query)
++    start = (page - 1) * per_page
++    end = start + per_page - 1
++    api_range = f"{start}-{end}"
++    
++    # La logique de conversion pour location et contract_type sera ajoutée ici
++    return client.search_jobs(query=query, range=api_range)
+ 
+ @mcp.tool()
+ def get_offre_details(id: str):
