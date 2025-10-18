@@ -1,0 +1,2 @@
+[console_scripts]
+ft-mcp = server:__main__

@@ -1,0 +1,135 @@
+Briefing Document : Écosystème des API France Travail
+Ce document présente une revue détaillée des principales API de France Travail, de leur architecture d'intégration et des usages potentiels pour les développeurs.
+
+1. Architecture Générale de l'Écosystème France Travail
+L'écosystème des API France Travail est "volontairement distribué", avec des ressources documentaires et des points d'accès répartis sur trois portails gouvernementaux distincts :
+
+api.gouv.fr: Catalogue de haut niveau pour les API du service public, offrant une description fonctionnelle.
+data.gouv.fr: Portail central des données et services de données ouverts, fournissant des métadonnées essentielles telles que les limites d'appels et les conditions d'accès.
+francetravail.io: Portail développeur principal pour les demandes d'habilitation et la documentation technique approfondie.
+Cette fragmentation est une "caractéristique structurelle de la stratégie de données ouvertes du gouvernement français", distinguant la publication d'informations pour la transparence des ressources techniques pour l'implémentation. L'absence de fichiers OpenAPI (Swagger) directement accessibles implique une phase de synthèse d'information pour le développeur.
+
+Authentification Centralisée : Flux OAuth 2.0 Client Credentials
+L'accès à la quasi-totalité des API est sécurisé par le protocole OAuth 2.0, suivant le flux "Client Credentials" en deux étapes :
+
+Habilitation Administrative: Soumission d'une "demande d'habilitation" via francetravail.io pour l'approbation de l'application et de son cas d'usage.
+Obtention des Identifiants Techniques: Après approbation, attribution d'un Client ID et Client Secret confidentiels.
+Le flux technique pour obtenir un access_token implique une requête POST à https://entreprise.francetravail.fr/connexion/oauth2/access_token?realm=/partenaire avec Content-Type: application/x-www-form-urlencoded. Le corps de la requête doit inclure grant_type=client_credentials, client_id={votre_client_id}, client_secret={votre_client_secret}, et surtout un scope précis.
+
+Le paramètre scope est "d'une importance capitale et sa structure doit être scrupuleusement respectée". Sa structure est application_{votre_client_id} {scope_de_l_api_1} {scope_de_l_api_2}..., permettant un "contrôle précis par application, et non simplement par développeur". L'access_token obtenu est un jeton de type Bearer, avec une durée de vie limitée, à inclure dans l'en-tête Authorization des appels API subséquents.
+
+Gestion des Limites de Taux (Rate Limiting) et des Erreurs
+Chaque API a ses propres limites de taux. Par exemple, l'API Offres d'emploi autorise "10 appels par seconde", tandis que l'API ROME 4.0 est limitée à "1 appel par seconde". Le dépassement entraîne une réponse HTTP 429 Too Many Requests, nécessitant une implémentation de "stratégie de gestion des erreurs, telle qu'un mécanisme de backoff exponentiel". La gestion des codes d'erreur HTTP standards (400, 401, 403, 404, 500) est également essentielle.
+
+2. Synthèse des API Principales
+Nom de l'APIFonction PrincipalePortail Doc PrincipalLimite de Taux (appels/sec)Type d'AccèsScope (Probable)Offres d'emploi v2Rechercher et consulter les offres d'emploi en temps réel.data.gouv.fr / francetravail.io10Ouvert (Habilitation requise)api_offresdemploiv2, o2dsoffreROME 4.0 - Compétences v1Naviguer dans le référentiel de compétences, savoirs et savoir-être.data.gouv.fr / francetravail.io1Ouvertapi_rome40competencesv1La Bonne Boite v2Identifier les entreprises à fort potentiel d'embauche pour candidatures spontanées.data.gouv.fr / francetravail.io2Ouvert (Habilitation requise)api_labonneboitev2Open formation v1(Écosystème Form.) Catalogue, avis, débouchés des formations.api.gouv.fr / data.gouv.frVariableMixte (Restreint et Ouvert)Divers (Qualiopi, Anotéa, Sortants)Infos sur un territoire v1Obtenir des données socio-économiques et un indicateur de dynamisme pour un territoire.data.gouv.fr / francetravail.io10Ouvert(Générique pour API ouvertes)Mes évènements France Travail v1Rechercher les événements liés à l'emploi (forums, job datings...).data.gouv.fr / francetravail.io10Ouvertapi_evenementsv1France Travail ConnectRécupérer des données personnelles d'utilisateurs authentifiés (CV, compétences, etc.).data.gouv.frInconnueRestreintN/A2.1 API Offres d'emploi v2
+Fonctionnalités: "Recherche d'offres" (multicritères, paginée), "Consultation de détail" (par ID), "Récupération des référentiels" (pour filtres).
+Modèle de Données: Riche, incluant intitulé, description (HTML), type de contrat, salaire, infos entreprise, localisation.
+Endpoints (Reconstitués):
+GET /v2/offres/search: Recherche multicritères.
+GET /v2/offres/{id}: Détail d'une offre.
+GET /v2/referentiels/{nomDuReferentiel}: Liste des valeurs pour un référentiel (ex: typesContrat).
+Recommandations: Appeler les référentiels en premier pour peupler les filtres et les cacher. Coupler avec l'API ROME 4.0 pour une recherche par compétences.
+2.2 API ROME 4.0 - Compétences v1
+Évolution: Passe d'une logique de fiches métiers à un "langage compétences" partagé, avec un lien fiable vers le RNCP. Le ROME est éclaté en quatre API, celle-ci se concentrant sur les compétences.
+Structure du Référentiel: Organisé hiérarchiquement: Domaines > Enjeux > Objectifs > Macro-compétences > Compétences détaillées, incluant aussi Savoirs et Savoir-être.
+Endpoints (Hypothétiques, navigables):
+GET /v1/competences/domaines: Liste les 6 domaines.
+GET /v1/domaines/{id}/enjeux, /v1/enjeux/{id}/objectifs, etc. pour la navigation arborescente.
+GET /v1/competences/search?q={texte}: Recherche textuelle.
+GET /v1/competences/{code}: Détails par code.
+Insight Stratégique: Permet le "matching sémantique" en extrayant les compétences d'une offre, puis en identifiant des compétences "sœurs" pour élargir la recherche d'opportunités.
+2.3 API La Bonne Boite v2
+Approche: Identifie les entreprises "les plus susceptibles de recruter à court terme" via un modèle prédictif basé sur l'analyse de "millions de recrutements".
+Endpoint: GET /v2/searchParamètres Notables: codeROME, codeNAF (activité), latitude, longitude, rayon (en km).
+Réponse: Liste d'entreprises avec des informations détaillées (SIRET, nom, effectif, NAF, localisation, potentiel d'embauche (hiring_potential de 0 à 100) et is_high_potential booléen).
+Insight Stratégique: Transforme la recherche d'emploi de "réactive à proactive" en permettant aux candidats d'identifier et contacter des entreprises prometteuses par candidatures spontanées.
+2.4 L'Écosystème des Données de Formation (Réponse à "Open formation v1")
+La demande "Open formation v1" est adressée par un écosystème de trois piliers complémentaires :
+
+Catalogue des Formations (Carif-Oref): API "Qualiopi & habilitations France compétences - Carif-Oref".
+Fonction: Vérifie si un établissement (via SIRET) est un organisme de formation déclaré, certifié Qualiopi, et habilité par France Compétences.
+Accès: Restreint, principalement pour administrations.
+Endpoint: GET /v3/carif_oref/etablissements/{siret}/certifications_qualiopi_france_competences.
+Qualité de la Formation (API Anotéa):
+Fonction: Récupère les notes et avis anonymes des personnes ayant suivi une formation.
+Accès: Ouvert.
+Endpoint (probable): GET /v1/avis/search?siret={siret_organisme}&idFormation={id_formation}.
+Débouchés de la Formation (API Sortants de formation et accès à l'emploi v1):
+Fonction: Fournit des statistiques agrégées sur le taux d'accès à l'emploi durable six mois après une formation, filtrable par métier (code ROME) et type de formation.
+Accès: Ouvert.
+Endpoint (probable): GET /v1/statistiques/search?codeROME={code}&typeFormation={type}.
+Insight Stratégique: L'orchestration de ces API permet de construire une "fiche formation à 360°", fournissant des informations complètes (catalogue, qualité, débouchés) pour une décision éclairée de l'utilisateur.
+2.5 API Informations sur un territoire v1
+Fonction: Fournit une "photographie socio-économique d'un territoire" (population, établissements, salariés) et un "indicateur de dynamisme du territoire" (score prospectif basé sur l'IA anticipant l'évolution des effectifs et embauches).
+Endpoint: GET /v1/territoire/searchParamètres Notables: codeINSEE, typeTerritoire (ex: commune, département).
+Insight Stratégique: "Contextualiser la Recherche d'Emploi" en affichant un "tableau de bord du territoire" dynamique à côté des résultats de recherche, aidant l'utilisateur à évaluer l'attractivité économique.
+2.6 API Mes évènements France Travail v1
+Fonction: Centralise et expose les informations sur "tous les événements physiques ou en ligne liés à l'emploi, la formation et la reconversion professionnelle" (forums, job datings, ateliers).
+Modèle de Données: Complet (titre, description HTML, dates, type, organisateur, localisation).
+Endpoints:
+GET /v1/evenements/search: Recherche multicritères (dateDebut, codeROME, typeEvenement, codePostal, rayon).
+GET /v1/evenements/{id}: Détails d'un événement.
+Insight Stratégique: Transforme l'application en un "véritable assistant personnel" en suggérant proactivement des rencontres professionnelles pertinentes, créant un "agenda dynamique".
+3. Recommandations d'Implémentation et Stratégiques
+Vers une Architecture d'Application Intégrée
+L'intégration de ces API permet de créer une "expérience augmentée". Un flux de données suggéré pour une application de recherche d'emploi de nouvelle génération inclut :
+
+Recherche Initiale: L'utilisateur saisit un intitulé de métier.
+API ROME 4.0: Traduction en codes ROME et identification des compétences clés.
+Appels Parallèles:
+API Offres d'emploi: Recherche des offres correspondantes.
+API La Bonne Boite: Recherche d'entreprises à fort potentiel pour candidatures spontanées.
+API Événements: Recherche de job datings ou salons pertinents.
+Enrichissement des Résultats: Pour chaque offre, appel à l'API Informations Territoire pour afficher le score de dynamisme économique.
+Exploration de la Formation: En cas de clic sur une formation, appels successifs à l'API Carif-Oref (certification Qualiopi), API Anotéa (avis), et API Sortants de formation (statistiques de débouchés).
+Ce flux "transforme une simple liste de résultats en un tableau de bord complet".
+
+Recommandations Stratégiques pour la Maintenance
+L'écosystème est "puissant mais complexe et en constante évolution". Pour la pérennité :
+
+Modularité et Isolation: Encapsuler la logique d'appel de chaque API dans des modules distincts pour faciliter les mises à jour.
+Gestion Centralisée du Jeton OAuth2: Centraliser l'obtention et le rafraîchissement du jeton d'accès pour fournir un jeton valide de manière transparente.
+Monitoring et Alerting: Mettre en place un système de surveillance robuste pour la disponibilité, les temps de réponse et les taux d'erreurs (4xx, 5xx), avec des alertes automatiques.
+4. Gestion des Erreurs et Objets de Données Communs
+Le document doc_api - Google Docs.pdf fournit des détails sur la structure des erreurs et des objets de données, en particulier pour l'API La Bonne Boite.
+
+Objets d'Erreur
+CustomValidationError: Utilisé pour les erreurs de validation de paramètres. Contient un tableau errors de ValidationErrorDetail.
+param: Emplacement du paramètre en erreur (ex: "distance").
+message: Message décrivant l'erreur (ex: "distance parameter cannot be above 200km").
+InternalError: Pour les erreurs serveur (code 500).
+error: Message d'erreur (ex: "Une erreur est survenue.").
+Objets de Données Communs
+GeoCoords / GeoResponse: Représente des coordonnées géographiques.
+latitude (number), longitude (number) / lat (number), lon (number).
+JobItem: Décrit un métier.
+type: "rome", "domain", "granddomain", "naf".
+value: Code du métier (ex: "D1102" pour ROME).
+display: Appellation du métier (ex: "Boulangerie - viennoiserie").
+LocationItem: Décrit un lieu.
+type: "city", "region", "department".
+value: Code INSEE, code région ou code département (ex: "57463").
+display: Nom du lieu (ex: "Metz").
+geo: Objet GeoCoords pour la localisation précise.
+Objets de Réponse pour la Recherche (La Bonne Boite)
+OfficeScoreResponse / SearchResponse: Objets de réponse pour la recherche d'entreprises.
+hits: Nombre total de résultats.
+params: Paramètres de recherche utilisés (SearchParams).
+resolved_params: Paramètres résolus par l'API (avec JobItem et LocationItem).
+items: Tableau d'OfficeScoreResponseItem ou SearchResponseItem.
+OfficeScoreResponseItem / SearchResponseItem: Détails d'une entreprise trouvée.
+id, siret, company_name, office_name.
+headcount_min, headcount_max.
+naf, naf_label.
+location: GeoResponse avec lat, lon.
+city, citycode, postcode, department, region, department_number.
+hiring_potential: Potentiel d'embauche entre 0 et 100.
+is_high_potential: Booléen indiquant un fort potentiel d'embauche.
+Paramètres de Recherche (SearchParams)
+Les requêtes de recherche peuvent utiliser divers paramètres pour filtrer par métier et localisation, y compris :
+
+Métier: job (texte libre), domain, granddomain, rome (codes ROME), naf (codes NAF).
+Localisation: location (texte libre), region, region_number, department, department_number, city, citycode (code INSEE), postcode.
+Géographique: latitude, longitude, distance (rayon en km), bbox (rectangle géographique).
+Il est important de noter que la distance est limitée et un paramètre ne peut pas être supérieur à "200km", comme illustré dans l'exemple d'erreur CustomValidationError.

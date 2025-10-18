@@ -1,0 +1,14 @@
+README.md
+pyproject.toml
+gemini_mcp_search_emploi.egg-info/PKG-INFO
+gemini_mcp_search_emploi.egg-info/SOURCES.txt
+gemini_mcp_search_emploi.egg-info/dependency_links.txt
+gemini_mcp_search_emploi.egg-info/entry_points.txt
+gemini_mcp_search_emploi.egg-info/requires.txt
+gemini_mcp_search_emploi.egg-info/top_level.txt
+tests/test_auth.py
+tests/test_ft_client.py
+tests/test_geo_service.py
+tests/test_models.py
+tests/test_server.py
+tests/test_storage_service.py

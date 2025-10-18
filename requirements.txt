@@ -1,0 +1,6 @@
+fastmcp==2.2.0
+requests==2.32.3
+urllib3==2.2.2
+python-dotenv==1.0.1
+pydantic==2.8.2
+

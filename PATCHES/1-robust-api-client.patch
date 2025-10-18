@@ -1,0 +1,56 @@
+--- a/client.py
++++ b/client.py
+@@ -1,20 +1,38 @@
+ import requests
++from requests.adapters import HTTPAdapter
++from urllib3.util.retry import Retry
+ from auth import get_valid_token
+ 
+ API_BASE_URL = "https://api.francetravail.io/partenaire/offresdemploi/v2"
++DEFAULT_TIMEOUT = 10  # en secondes
++
++
++def create_session_with_retries():
++    """Crée une session requests avec une politique de retry."""
++    session = requests.Session()
++    retries = Retry(
++        total=3,
++        backoff_factor=1,
++        status_forcelist=[500, 502, 503, 504],
++        allowed_methods=["HEAD", "GET", "OPTIONS"]
++    )
++    adapter = HTTPAdapter(max_retries=retries)
++    session.mount("https://", adapter)
++    return session
++
+ 
+ class FranceTravailClient:
+-    def search_jobs(self, query: str):
++    def __init__(self):
++        self.session = create_session_with_retries()
++
++    def search_jobs(self, query: str, range: str = "0-14"):
+         token = get_valid_token()
+         headers = {"Authorization": f"Bearer {token}"}
+-        params = {"motsCles": query}
+-        response = requests.get(
+-            f"{API_BASE_URL}/offres/search", headers=headers, params=params
+-        )
++        params = {"motsCles": query, "range": range}
++        response = self.session.get(
++            f"{API_BASE_URL}/offres/search", headers=headers, params=params, timeout=DEFAULT_TIMEOUT
++        )
+         response.raise_for_status()
+         return response.json()
+ 
+     def get_job_details(self, job_id: str):
+         token = get_valid_token()
+         headers = {"Authorization": f"Bearer {token}"}
+-        response = requests.get(
+-            f"{API_BASE_URL}/offres/{job_id}", headers=headers
+-        )
++        response = self.session.get(
++            f"{API_BASE_URL}/offres/{job_id}", headers=headers, timeout=DEFAULT_TIMEOUT
++        )
+         response.raise_for_status()
+         return response.json()

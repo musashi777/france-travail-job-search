@@ -1,0 +1,37 @@
+[project]
+name = "gemini-mcp-search-emploi"
+version = "0.1.0"
+description = "Serveur MCP France Travail pour Gemini-CLI (STDIO)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "fastmcp==2.2.0",
+  "requests==2.32.3",
+  "urllib3==2.2.2",
+  "python-dotenv==1.0.1",
+  "pydantic==2.8.2",
+  "pdfminer.six==20240706",
+  "docx2txt==0.8",
+  "rapidfuzz==3.9.7",
+]
+
+[tool.uv]
+# (optionnel) tu peux pinner la version de Python si tu veux
+# python-preference = "only-managed"
+
+[project.scripts]
+# (optionnel) un entrypoint CLI si tu veux lancer localement :
+ft-mcp = "server:__main__"
+
+[project.optional-dependencies]
+test = [
+  "pytest",
+  "requests-mock",
+  "pytest-mock",
+]
+
+[tool.pytest.ini_options]
+pythonpath = [
+  "."
+]
+

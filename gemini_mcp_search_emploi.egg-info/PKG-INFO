@@ -1,0 +1,148 @@
+Metadata-Version: 2.4
+Name: gemini-mcp-search-emploi
+Version: 0.1.0
+Summary: Serveur MCP France Travail pour Gemini-CLI (STDIO)
+Requires-Python: >=3.10
+Description-Content-Type: text/markdown
+Requires-Dist: fastmcp==2.2.0
+Requires-Dist: requests==2.32.3
+Requires-Dist: urllib3==2.2.2
+Requires-Dist: python-dotenv==1.0.1
+Requires-Dist: pydantic==2.8.2
+Provides-Extra: test
+Requires-Dist: pytest; extra == "test"
+Requires-Dist: requests-mock; extra == "test"
+Requires-Dist: pytest-mock; extra == "test"
+
+# Assistant de Recherche d'Emploi France Travail pour Gemini CLI (Serveur MCP)
+
+Ce projet transforme Gemini CLI en un puissant assistant de recherche d'emploi, directement depuis votre terminal. Grâce à un serveur MCP (Model Context Protocol) écrit en Python, Gemini CLI peut interagir directement avec l'API "Offres d'emploi v2" de France Travail pour trouver et afficher des offres d'emploi pertinentes.
+
+## 🌟 Fonctionnalités
+
+*   **Recherche d'offres d'emploi :** Recherchez des offres en utilisant des mots-clés, le type de contrat (CDI, CDD, ...), le niveau d'expérience, et plus encore.
+*   **Recherche géographique précise :** Spécifiez une ville ou même un arrondissement (ex: "Paris 11e", "Marseille 13e"). Le serveur gère intelligemment la conversion des noms de lieux en codes départementaux ou codes postaux pour un filtrage précis des résultats.
+*   **Consultation de détails d'une offre :** Obtenez toutes les informations sur une offre d'emploi spécifique en utilisant son identifiant unique.
+*   **Intégration transparente avec Gemini CLI :** Les fonctionnalités sont exposées comme des "outils" que l'agent IA de Gemini utilise via sa boucle de raisonnement et d'action (ReAct) pour répondre aux requêtes en langage naturel.
+
+## 🛠 Technologies Clés
+
+*   **Python (3.10+)** : Langage principal du serveur MCP.
+*   **FastMCP** : Un micro-framework pour construire rapidement des serveurs MCP en Python.
+*   **API France Travail (Offres d'emploi v2)** : La source de données pour toutes les offres d'emploi.
+*   **OAuth 2.0 (Client Credentials Grant)** : Pour une authentification sécurisée à l'API de France Travail.
+*   **Gemini CLI** : L'agent conversationnel en ligne de commande qui utilise ce serveur (Node.js 20+ requis pour son exécution).
+*   **`python-dotenv`** : Pour la gestion sécurisée des clés d'API et des identifiants via un fichier `.env`.
+*   **Architecture modulaire** : Inspirée de projets comme `ftcli`, avec une séparation claire des responsabilités (`auth.py`, `client.py`, `server.py`).
+
+## ✅ Prérequis
+
+Avant de commencer, assurez-vous d'avoir les éléments suivants :
+
+*   **Node.js** : Version 20 ou supérieure.
+*   **Gemini CLI** : Installé et configuré globalement.
+*   **Python** : Version 3.10 ou supérieure.
+*   **`uv`** : Le gestionnaire de paquets/environnement virtuel Python recommandé.
+*   **Accès API France Travail** : Un **Client ID** et un **Client Secret** valides.
+*   **Compte Google** : Pour l'authentification à Gemini CLI (le niveau gratuit est suffisant).
+
+## 🚀 Installation
+
+Suivez ces étapes pour mettre en place le projet.
+
+1.  **Clonez le dépôt :**
+    ```bash
+    git clone <URL_DU_DEPOT>
+    cd gemini_mcp_search_emploi
+    ```
+
+2.  **Configurez l'environnement Python :**
+    Nous utilisons `uv` pour une gestion rapide des environnements et des dépendances.
+    ```bash
+    # Créez un environnement virtuel
+    uv venv
+
+    # Activez l'environnement
+    source .venv/bin/activate
+
+    # Installez les dépendances requises
+    uv pip install fastmcp python-dotenv requests
+    ```
+
+3.  **Créez le fichier d'environnement (`.env`) :**
+    Ce fichier contiendra vos identifiants secrets. Créez un fichier nommé `.env` à la racine du projet et remplissez-le comme suit :
+    ```env
+    # Identifiants pour l'API France Travail
+    FT_CLIENT_ID="VOTRE_CLIENT_ID"
+    FT_CLIENT_SECRET="VOTRE_CLIENT_SECRET"
+
+    # Clé API pour Gemini (optionnel, si nécessaire)
+    # GEMINI_API_KEY="VOTRE_CLE_GEMINI"
+    ```
+
+4.  **Configurez Gemini CLI pour utiliser le serveur MCP :**
+    Modifiez votre fichier de configuration global `settings.json` de Gemini CLI (généralement situé dans `~/.gemini/settings.json`) pour y ajouter la configuration du serveur MCP.
+
+    ```json
+    {
+      "mcp_servers": [
+        {
+          "command": "/path/to/your/project/root/.venv/bin/python",
+          "args": ["/path/to/your/project/root/server.py"],
+          "cwd": "/path/to/your/project/root",
+          "name": "France Travail Job Search"
+        }
+      ]
+    }
+    ```
+    **Important :** Remplacez `/path/to/your/project/root` par le chemin absolu vers le répertoire de ce projet.
+
+## 🧠 Fichier `GEMINI.md`
+
+Pour optimiser les interactions, il est recommandé de créer un fichier `GEMINI.md` à la racine du projet. Ce fichier sert de "prompt système" permanent pour l'IA, lui donnant le contexte nécessaire sur son rôle et les outils à sa disposition.
+
+**Exemple de contenu pour `GEMINI.md` :**
+```markdown
+Tu es un assistant expert en recherche d'emploi en France.
+Ton objectif principal est d'aider l'utilisateur à trouver des offres d'emploi pertinentes en utilisant les outils de l'API France Travail qui te sont fournis.
+
+- Pour une recherche, demande des détails comme le métier, la ville (et l'arrondissement si pertinent), et le type de contrat.
+- Utilise l'outil `search_offres` pour les recherches générales.
+- Utilise l'outil `get_offre_details` si l'utilisateur demande plus d'informations sur une offre spécifique via son ID.
+- Sois proactif et guide l'utilisateur dans sa recherche.
+```
+
+## 💡 Utilisation
+
+1.  **Lancez le serveur MCP :**
+    Dans un terminal, à la racine du projet et avec l'environnement virtuel activé, lancez le serveur :
+    ```bash
+    python server.py
+    ```
+    Le serveur va démarrer et attendre les instructions de Gemini CLI.
+
+2.  **Lancez Gemini CLI :**
+    Ouvrez un **nouveau terminal** et lancez l'interface de Gemini :
+    ```bash
+    gemini
+    ```
+
+3.  **Vérifiez la connexion :**
+    Une fois dans Gemini CLI, tapez la commande `/mcp` pour vérifier que le serveur "France Travail Job Search" est bien chargé et actif.
+
+4.  **Interagissez en langage naturel :**
+    Vous pouvez maintenant commencer à rechercher des emplois ! Voici quelques exemples :
+    *   `"Recherche des offres de développeur Python à Paris en CDI."`
+    *   `"Trouve-moi des postes de 'plongeur' dans le 13e arrondissement de Marseille."`
+    *   `"Je suis commercial avec 5 ans d'expérience, quelles sont les offres à Lyon ?"`
+    *   `"Donne-moi plus de détails sur l'offre avec l'ID 12345AB."`
+
+## ⚙️ Développement et Contribution
+
+Ce serveur est construit avec **FastMCP**, ce qui simplifie grandement l'ajout de nouvelles fonctionnalités. Pour ajouter un nouvel outil, il suffit de définir une nouvelle fonction dans `server.py` et de la décorer avec `@mcp.tool()`, en y ajoutant une description claire de ce qu'elle fait.
+
+Les contributions sont les bienvenues ! Si vous souhaitez améliorer ce projet, n'hésitez pas à forker le dépôt et à soumettre une Pull Request.
+
+## 📄 Licence
+
+Ce projet est sous licence MIT. Voir le fichier `LICENSE` pour plus de détails.
