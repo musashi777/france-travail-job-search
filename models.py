@@ -44,18 +44,21 @@ class SearchResponse(BaseModel):
 
 class SearchFilters(BaseModel):
     """Modèle pour les filtres de recherche, utilisé pour la validation et la conversion."""
-    latitude: Optional[float] = None
-    longitude: Optional[float] = None
-    distance: Optional[int] = None
-    codePostal: Optional[str] = None
-    commune: Optional[str] = None
-    departement: Optional[str] = None
-    typeContrat: Optional[str] = None
-    romeCode: Optional[str] = None
-    publieeDepuis: Optional[int] = None
+    latitude: Optional[float] = Field(None, description="Latitude pour la recherche géographique.")
+    longitude: Optional[float] = Field(None, description="Longitude pour la recherche géographique.")
+    distance: Optional[int] = Field(None, description="Rayon de recherche en kilomètres.")
+    codePostal: Optional[str] = Field(None, description="Code postal.")
+    commune: Optional[str] = Field(None, description="Code INSEE de la commune.")
+    departement: Optional[str] = Field(None, description="Code du département.")
+    typeContrat: Optional[str] = Field(None, description="Type de contrat (CDI, CDD...).")
+    romeCode: Optional[str] = Field(None, description="Code ROME du métier.")
+    publieeDepuis: Optional[int] = Field(None, description="Ancienneté de l'offre en jours (1, 3, 7, 15, 30).")
+    salaireMin: Optional[int] = Field(None, description="Salaire minimum annuel brut.")
+    salaireMax: Optional[int] = Field(None, description="Salaire maximum annuel brut.")
+    tempsPlein: Optional[bool] = Field(None, description="Filtre sur les offres à temps plein.")
+    sort: Optional[int] = Field(None, description="Option de tri : 1 pour la date, 2 pour la pertinence.")
 
     def to_params(self) -> Dict[str, Any]:
         """Convertit le modèle en dictionnaire de paramètres pour l'API."""
-        # Pydantic v2: model_dump(exclude_none=True) est parfait pour ça.
         return self.model_dump(exclude_none=True)
 

@@ -5,19 +5,11 @@ from fastmcp import FastMCP
 from ft_client import FranceTravailClient
 from models import SearchFilters
 from geo_service import resolve_location
-from geo_normalize import normalize_arrondissement
 from filters_normalizer import normalize_place_filters
 import storage_service
 import cache_service
 from cv_parser import extract_cv_profile
 from matching import rank_offers
-from geo_mappings import (
-    MARSEILLE_POSTCODES,
-    PARIS_POSTCODES,
-    LYON_POSTCODES,
-    PARIS_COMMUNE_INSEE,
-    LYON_COMMUNE_INSEE,
-)
 
 mcp = FastMCP()
 client = FranceTravailClient()
@@ -61,11 +53,13 @@ def help_offres():
                 "description": "Recherche d'offres d'emploi avec filtres",
                 "parametres": {
                     "query": "Termes de recherche (ex: 'informatique')",
-                    "filters": "Dictionnaire de filtres (optionnel)",
-                    "page": "Numéro de page (optionnel, défaut: 1)",
-                    "per_page": "Résultats par page (optionnel, défaut: 15)",
+                    "filters": "Dictionnaire de filtres (salaireMin, salaireMax, tempsPlein, etc.)",
+                    "page": "Numéro de page (défaut: 1)",
+                    "per_page": "Résultats par page (défaut: 15)",
                     "distance": "Distance en km (optionnel)",
-                    "fields": "Champs à retourner (optionnel)",
+                    "sort": "Tri (1: date, 2: pertinence)",
+                    "use_cache": "Utiliser le cache (défaut: False)",
+                    "fields": "Champs à retourner",
                     "view": "Vue des résultats ('card', 'table' ou 'raw')"
                 }
             },
@@ -102,31 +96,32 @@ def help_offres():
     }
 
 @mcp.tool()
+def _handle_location_logic(filters: dict) -> dict:
+    """Gère la logique de localisation pour la recherche."""
+    final_filters = filters.copy()
+    if 'lieu' in final_filters and not any(k in final_filters for k in ['codePostal', 'commune', 'departement', 'latitude', 'longitude']):
+        location_info = normalize_place_filters(final_filters['lieu'])
+        if not location_info:
+            location_info = resolve_location(final_filters['lieu'])
+        if location_info:
+            final_filters.update(location_info)
+        del final_filters['lieu']
+    return final_filters
+
+@mcp.tool()
 def search_offres(
     query: str,
     filters: dict | None = None,
     page: int = 1,
     per_page: int = 15,
-    distance: int | None = None,  # distance devient optionnel
+    distance: int | None = None,
     fields: list[str] | None = None,
     view: str = "card",
+    sort: int | None = None,
+    use_cache: bool = False,
 ):
     """
     Recherche d'offres France Travail avec une logique de localisation stable.
-
-    Args:
-        query: mots-clés (ex: "technicien support")
-        filters: Dictionnaire de filtres. Peut contenir 'lieu' (ex: "Marseille 8e"), 'typeContrat', etc.
-                Pour la localisation, vous pouvez utiliser 'lieu' ou les paramètres spécifiques :
-                - 'lieu': une adresse, une ville, un code postal, etc.
-                - 'codePostal': code postal spécifique
-                - 'commune': nom de la commune
-                - 'departement': code du département
-        page: Numéro de page (>=1)
-        per_page: Résultats par page (1-150)
-        distance: Si fourni, force une recherche par GPS+rayon. Sinon, la stratégie est auto (INSEE/Code Postal).
-        fields: liste de champs à retourner (si fourni, prime sur view)
-        view: 'card' | 'table' | 'raw'
     """
     if page < 1: page = 1
     if per_page < 1: per_page = 1
@@ -135,121 +130,38 @@ def search_offres(
     start = (page - 1) * per_page
     end = start + per_page - 1
 
-    final_filters = filters.copy() if filters else {}
+    final_filters = _handle_location_logic(filters or {})
 
-    # Gestion de la localisation
-    if 'lieu' in final_filters and not any(k in final_filters for k in ['codePostal', 'commune', 'departement', 'latitude', 'longitude']):
-        # D'abord, essayer la normalisation des lieux (arrondissements, etc.)
-        location_info = normalize_place_filters(final_filters['lieu'])
-
-        # Si la normalisation n'a pas fonctionné, utiliser l'API Géo
-        if not location_info:
-            location_info = resolve_location(final_filters['lieu'])
-
-        if location_info:
-            # On ajoute les informations de localisation résolues
-            final_filters.update(location_info)
-        # On supprime la clé 'lieu' car elle n'est pas attendue par l'API
-        del final_filters['lieu']
-
-    # Si une distance est fournie, on s'assure d'avoir des coordonnées
     if distance is not None and 'longitude' not in final_filters and 'codePostal' not in final_filters:
         raise ValueError("Pour utiliser le paramètre 'distance', vous devez fournir un lieu avec des coordonnées ou un code postal.")
 
-    # 3) Appel API
-    # Cas particulier demandé: si une commune mère avec arrondissements est demandée
-    # (Marseille/Paris/Lyon), on ventile sur tous les arrondissements (codes postaux)
-    # et on agrège, afin de laisser le client (Gemini) faire son tri ensuite.
-    sr = None
-    items = []
-    agg_mode = False
     try:
-        # Création des filtres pour l'API
-        search_filters = {}
-
-        # Mappage des filtres vers les paramètres attendus par l'API
-        filter_mapping = {
-            'codePostal': 'codePostal',
-            'commune': 'commune',
-            'departement': 'departement',
-            'typeContrat': 'typeContrat',
-            'romeCode': 'romeCode',
-            'publieeDepuis': 'publieeDepuis',
-            'latitude': 'latitude',
-            'longitude': 'longitude',
-            'distance': 'distance'
+        search_params = {
+            'query': query,
+            'end': end,
+            'filters': SearchFilters(**final_filters, distance=distance, sort=sort) if final_filters or distance or sort else None,
+            'use_cache': use_cache,
         }
-
-        # Application du mapping
-        for key, value in final_filters.items():
-            if key in filter_mapping and value is not None:
-                search_filters[filter_mapping[key]] = value
-
-        # Si une distance est spécifiée, on l'ajoute
-        if distance is not None:
-            search_filters['distance'] = distance
-
-        # Création de l'objet SearchFilters
-        search_filters_obj = SearchFilters(**search_filters) if search_filters else None
-
-        # Appel à l'API
-        sr = client.search_jobs(
-            query=query,
-            end=end,
-            filters=search_filters_obj,
-        )
+        sr = client.search_jobs(**search_params)
     finally:
-        # Debug
         global _last_http_debug
-        _last_http_debug = getattr(client, "last_debug_info", {}) or {}
+        _last_http_debug = getattr(client, "last_debug_info", {})
 
-    # Construction de la sortie selon view/fields
     if sr is None:
-        return {
-            "status_code": 500,
-            "message": "Aucune réponse de l'API France Travail",
-            "items": []
-        }
+        return {"status_code": 500, "message": "Aucune réponse de l'API France Travail", "items": []}
 
-    # Filtrage post-réception pour les arrondissements spécifiques
-    filtered_items = []
-    if 'lieu' in (filters or {}) and any(arr in filters['lieu'].lower() for arr in ['marseille', 'paris', 'lyon']):
-        # Vérifier si c'est une recherche par arrondissement spécifique
-        lieu_query = filters['lieu'].lower()
-        for item in sr.items:
-            lieu_travail = item.root.get('lieuTravail', {})
-            lieu_libelle = lieu_travail.get('libelle', '').lower()
-            code_postal = lieu_travail.get('codePostal', '')
-
-            # Pour Marseille
-            if 'marseille' in lieu_query:
-                if '8' in lieu_query and ('marseille 08' in lieu_libelle or code_postal == '13008'):
-                    filtered_items.append(item)
-                elif '7' in lieu_query and ('marseille 07' in lieu_libelle or code_postal == '13007'):
-                    filtered_items.append(item)
-                elif '15' in lieu_query and ('marseille 15' in lieu_libelle or code_postal == '13015'):
-                    filtered_items.append(item)
-                # Ajouter d'autres arrondissements au besoin
-                else:
-                    # Si c'est une recherche par arrondissement spécifique mais pas celui-ci, on ignore
-                    if any(str(n) in lieu_query for n in range(1, 17)):
-                        continue
-                    else:
-                        filtered_items.append(item)
-            else:
-                filtered_items.append(item)
-    else:
-        filtered_items = sr.items
+    # La logique de filtrage post-recherche pour les arrondissements est supprimée
+    # car la nouvelle approche consiste à faire des recherches plus ciblées en amont.
 
     if fields:
-        items_out = [_project_fields(it.root, fields) for it in filtered_items]
+        items_out = [_project_fields(it.root, fields) for it in sr.items]
     elif view == "card":
-        items_out = [it.get_card_projection() for it in filtered_items]
+        items_out = [it.get_card_projection() for it in sr.items]
     else:
-        items_out = [it.root for it in filtered_items]
+        items_out = [it.root for it in sr.items]
 
     # Construction de la réponse finale
-    total_results = len(filtered_items)  # Utiliser le nombre d'items filtrés
+    total_results = len(sr.items)
     response = {
         "status_code": 200,
         "message": "Recherche effectuée avec succès",

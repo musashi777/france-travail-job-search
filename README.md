@@ -11,7 +11,8 @@ Un serveur MCP (Model Context Protocol) Python qui transforme Gemini CLI en assi
 ### 🔍 Recherche Avancée d'Emploi
 - **Recherche par mots-clés** avec filtres avancés
 - **Localisation intelligente** (villes, arrondissements, codes postaux)
-- **Filtrage par type de contrat** (CDI, CDD, intérim, etc.)
+- **Filtrage par type de contrat**, **salaire**, et **temps de travail**
+- **Tri des résultats** par date ou pertinence
 - **Niveau d'expérience** et secteur d'activité
 
 ### 📊 Analyse et Matching
